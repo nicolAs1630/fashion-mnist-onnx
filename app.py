@@ -5,7 +5,32 @@ import numpy as np
 import onnxruntime as ort
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from fastapi import UploadFile, File, HTTPException
+from PIL import Image
+import io
+import numpy as np
 
+@app.post("/predict-image")
+async def predict_image(file: UploadFile = File(...)):
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Debes subir un archivo de imagen.")
+
+    try:
+        image_bytes = await file.read()
+        image = Image.open(io.BytesIO(image_bytes)).convert("L")
+        image = image.resize((28, 28))
+
+        pixels = np.asarray(image, dtype=np.float32) / 255.0
+        input_data = pixels.reshape(1, 784)
+
+        input_name = session.get_inputs()[0].name
+        output = session.run(None, {input_name: input_data})[0]
+
+        return {
+            "reconstruction": output.reshape(28, 28).tolist()
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"No se pudo procesar la imagen: {exc}")
 MODEL_PATH = Path(__file__).with_name("model.onnx")
 app = FastAPI(title="Fashion-MNIST Denoising Autoencoder", version="1.0.0")
 session = None
